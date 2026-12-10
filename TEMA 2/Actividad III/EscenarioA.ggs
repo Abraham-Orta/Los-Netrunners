@@ -1,0 +1,67 @@
+
+// Escenario A: Evasión dinámica de obstaculos y gestion critica de batería
+
+set mission_active = true;
+set battery_level = charge_probe();
+set obstacle_distance = hazard_range();
+
+set obstacle_limit = 3.5m;
+set critical_battery = 18%;
+set patrol_altitude = 15m;
+
+// Preparacion e inicio del vuelo
+rotor_arm();
+lift_off(patrol_altitude);
+
+// Ejecutar el patrullaje mientras la misión permanezca activa
+during mission_active == true perform
+
+    // Actualizar las lecturas de batería y proximidad
+    set battery_level = charge_probe();
+    set obstacle_distance = hazard_range();
+
+    // Comprobar primero si la batería alcanzó un nivel crítico
+    when battery_level < critical_battery then
+
+        set mission_event = "Bateria critica detectada. Regresando a la base.";
+
+        return_to_base();
+        safe_touchdown();
+
+        set mission_active = false;
+
+    elsewhen obstacle_distance < obstacle_limit then
+
+        // Suspender el avance directo e intentar evadir el obstáculo
+        set mission_event = "Obstaculo detectado. Ejecutando maniobra evasiva.";
+
+        flight_stabilize();
+        lift_off(altitude_probe() + 2m);
+
+        // Volver a evaluar el entorno después del ascenso
+        set obstacle_distance = hazard_range();
+
+        when obstacle_distance < obstacle_limit then
+
+            set mission_event = "La ruta continua bloqueada. Regresando a la base.";
+
+            return_to_base();
+            safe_touchdown();
+
+            set mission_active = false;
+
+        otherwise
+
+            // Reanudar el patrullaje si la trayectoria esta despejada
+            vector_to(next_x, next_y, patrol_altitude);
+
+        end_when;
+
+    otherwise
+
+        // Continuar hacia el siguiente punto de patrullaje
+        vector_to(next_x, next_y, patrol_altitude);
+
+    end_when;
+
+end_during;

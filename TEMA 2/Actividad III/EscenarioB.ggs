@@ -1,0 +1,99 @@
+
+// Escenario B: Mision de entrega y respuesta en entorno variable
+
+set mission_active = true;
+
+set battery_level = charge_probe();
+set obstacle_distance = hazard_range();
+
+set minimum_battery = 40%;
+set critical_margin = 25%;
+set minimum_clearance = 5m;
+
+set destination_x = 120m;
+set destination_y = 85m;
+set altitude_target = 20m;
+
+set hold_x = 100m;
+set hold_y = 70m;
+set hold_altitude = 15m;
+
+// Evaluacion de las condiciones iniciales de vuelo
+when battery_level >= minimum_battery && obstacle_distance >= minimum_clearance then
+
+    // Preparacion y despegue
+    rotor_arm();
+    lift_off(altitude_target);
+
+    // Desplazamiento hacia el destino de entrega
+    vector_to(destination_x, destination_y, altitude_target);
+
+    // Supervisar las condiciones durante la aproximacion
+    during mission_active == true perform
+
+        // Actualizar las lecturas de vuelo y del entorno
+        set battery_level = charge_probe();
+        set obstacle_distance = hazard_range();
+
+        set current_speed = speed_probe();
+        set current_orientation = orientation_probe();
+
+        // Comprobar si el destino puede alcanzarse de forma segura
+        when target_reachable == true && readings_valid == true && battery_level >= critical_margin && obstacle_distance >= 3.5m then
+
+            // Estabilizar la aeronave antes de liberar la carga
+            flight_stabilize();
+
+            cargo_release();
+
+            set mission_event = "Carga liberada correctamente.";
+
+            // Continuar hacia el siguiente punto de control
+            vector_to(next_x, next_y, next_altitude);
+
+            set mission_active = false;
+
+        otherwise
+
+            // Suspender la entrega y dirigirse al punto de espera
+            set mission_event = "Condicion adversa detectada. Dirigiendose al punto de espera.";
+
+            flight_stabilize();
+            vector_to(hold_x, hold_y, hold_altitude);
+
+            // Reevaluar las condiciones desde el punto de espera
+            set battery_level = charge_probe();
+            set obstacle_distance = hazard_range();
+
+            when battery_level < critical_margin || obstacle_distance < 3.5m then
+
+                set mission_event = "Las condiciones inseguras persisten. Ejecutando aterrizaje controlado.";
+
+                safe_touchdown();
+
+                set mission_active = false;
+
+            otherwise
+
+                // Si las condiciones mejoran, cancelar la entrega y regresar a la base
+                set mission_event = "Condiciones estabilizadas. Regresando a la base.";
+
+                return_to_base();
+                safe_touchdown();
+
+                set mission_active = false;
+
+            end_when;
+
+        end_when;
+
+    end_during;
+
+otherwise
+
+    // Cancelar la mision sin activar los motores si las condiciones iniciales no son seguras
+    set mission_event = "Verificacion inicial fallida. Mision cancelada.";
+
+    set mission_active = false;
+
+end_when;
