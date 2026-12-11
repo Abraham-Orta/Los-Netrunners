@@ -1,0 +1,3 @@
+.pixi/
+benchmark_mojo
+*.o
